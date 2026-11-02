@@ -1,0 +1,55 @@
+#!/bin/sh
+# Replaces the upstream /etc/gopherd/init/01-dataplaneapi password-rotation
+# oneshot.
+#
+# Upstream generates a random password on every start. This stack needs a
+# credential the app can be configured with, so take it from the environment:
+#
+#   DATAPLANEAPI_PASSWORD=... podman compose up -d
+#
+# Defaults to admin for the throwaway dev stack.
+#
+# The value is written on every start, not just at build time, because
+# dataplaneapi re-serializes dataplaneapi.yml itself (it strips quoting and
+# re-adds defaults), which would otherwise leave a stale password in place.
+set -e
+
+CONF=/usr/local/etc/haproxy/dataplaneapi.yml
+PASS=${DATAPLANEAPI_PASSWORD:-admin}
+
+# Reject control characters (newlines included: grep is line-based, so use a
+# shell pattern here) to keep the YAML file well-formed.
+case "$PASS" in
+    *[[:cntrl:]]*)
+        echo "01-dataplaneapi: DATAPLANEAPI_PASSWORD must not contain control characters" >&2
+        exit 1
+        ;;
+esac
+
+# YAML single-quoted scalars escape an embedded quote by doubling it.
+ESC=$(printf '%s' "$PASS" | sed "s/'/''/g")
+
+TMP=$(mktemp)
+awk -v pw="$ESC" '
+    /^[[:space:]]*password:/ {
+        match($0, /^[[:space:]]*/)
+        printf "%spassword: \047%s\047\n", substr($0, 1, RLENGTH), pw
+        found = 1
+        next
+    }
+    { print }
+    END { exit(found ? 0 : 3) }
+' "$CONF" > "$TMP" || {
+    rc=$?
+    rm -f "$TMP"
+    if [ "$rc" -eq 3 ]; then
+        # No inline password entry: auth may be handled by a userlist instead.
+        echo "01-dataplaneapi: no password entry in $CONF, leaving it unchanged"
+        exit 0
+    fi
+    exit "$rc"
+}
+
+mv "$TMP" "$CONF"
+chmod 644 "$CONF"
+echo "01-dataplaneapi: applied DATAPLANEAPI_PASSWORD to $CONF"

@@ -1,27 +1,43 @@
+# Runs under the image's own gopherd supervision: gopherd starts haproxy with
+# `-Ws -S /var/run/haproxy-master.sock,level,admin`, then dataplaneapi with
+# `-f=<this file>`, and exports its control socket to us so the reload commands
+# below can talk to it.
 dataplaneapi:
   host: 0.0.0.0
   port: 5555
-  userlist:
-    userlist: dataplaneapi
+  # Credentials come from DATAPLANEAPI_PASSWORD at container start; see
+  # haproxy/01-dataplaneapi. The value below is only the fallback that script
+  # uses, and it is rewritten on every boot.
+  # Never use this default outside a throwaway test stack.
+  user:
+    - name: admin
+      insecure: true
+      password: admin
   resources:
-    maps_dir: /etc/haproxy/maps
-    ssl_certs_dir: /etc/haproxy/ssl
-    general_storage_dir: /etc/haproxy/general
-    spoe_dir: /etc/haproxy/spoe
+    maps_dir: /usr/local/etc/haproxy/maps
+    ssl_certs_dir: /usr/local/etc/haproxy/ssl
+    general_storage_dir: /usr/local/etc/haproxy/general
+    spoe_dir: /usr/local/etc/haproxy/spoe
+    dataplane_storage_dir: /usr/local/var/lib/dataplaneapi/storage
   transaction:
-    transaction_dir: /var/lib/dataplaneapi/transactions
+    transaction_dir: /usr/local/var/lib/dataplaneapi/transactions
     backups_number: 10
-    backups_dir: /var/lib/dataplaneapi/backups
+    backups_dir: /usr/local/var/lib/dataplaneapi/backups
 haproxy:
-  config_file: /etc/haproxy/haproxy.cfg
-  haproxy_bin: /usr/sbin/haproxy
+  master_runtime: /var/run/haproxy-master.sock
+  master_worker_mode: true
+  config_file: /usr/local/etc/haproxy/haproxy.cfg
+  haproxy_bin: /usr/local/sbin/haproxy
   reload:
+    reload_delay: 2
     reload_strategy: custom
-    reload_cmd: haproxy -W -D -S /run/haproxy/master.sock -p /run/haproxy/haproxy.pid -f /etc/haproxy/haproxy.cfg -sf $(cat /run/haproxy/haproxy.pid)
-    restart_cmd: haproxy -W -D -S /run/haproxy/master.sock -p /run/haproxy/haproxy.pid -f /etc/haproxy/haproxy.cfg
+    reload_cmd: /usr/local/bin/gopherd signal haproxy USR2
+    restart_cmd: /usr/local/bin/gopherd restart haproxy
+    stop_cmd: /usr/local/bin/gopherd stop haproxy
+    status_cmd: /usr/local/bin/gopherd status haproxy
 log_targets:
-- log_to: stdout
-  log_level: info
-  log_types:
-  - access
-  - app
+  - log_to: stdout
+    log_level: info
+    log_types:
+      - access
+      - app

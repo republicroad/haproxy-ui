@@ -1,18 +1,27 @@
+# The upstream s6 image already ships everything this stack needs:
+#   /usr/local/bin/dataplaneapi  (Data Plane API v3)
+#   /usr/local/sbin/haproxy      (3.3.x)
+#   /start.sh -> gopherd, which supervises haproxy in master-worker mode and
+#   restarts either process on failure.
+#
+# So we only bake in configuration. No binary copy, no custom entrypoint:
+# the image's own /start.sh and /etc/gopherd/gopherd.yml stay in charge.
 FROM docker.io/haproxytech/haproxy-alpine:s6-3.3
 
-RUN mkdir -p /etc/haproxy/maps /etc/haproxy/ssl /etc/haproxy/general \
-    /etc/haproxy/spoe /var/lib/dataplaneapi/transactions /var/lib/dataplaneapi/backups
+# Directories referenced by dataplaneapi.yml. The image does not create them.
+RUN mkdir -p /usr/local/etc/haproxy/maps /usr/local/etc/haproxy/ssl \
+    /usr/local/etc/haproxy/general /usr/local/etc/haproxy/spoe \
+    /usr/local/var/lib/dataplaneapi/storage \
+    /usr/local/var/lib/dataplaneapi/transactions \
+    /usr/local/var/lib/dataplaneapi/backups
 
-COPY v3bin/dataplaneapi /usr/local/bin/dataplaneapi
-RUN chmod +x /usr/local/bin/dataplaneapi
+COPY haproxy.cfg /usr/local/etc/haproxy/haproxy.cfg
+COPY dataplaneapi.yml /usr/local/etc/haproxy/dataplaneapi.yml
 
-COPY haproxy.cfg /etc/haproxy/haproxy.cfg
-COPY dataplaneapi.yml /etc/haproxy/dataplaneapi.yml
-COPY start.sh /start.sh
-RUN chmod +x /start.sh
-COPY reload.sh /reload.sh
-RUN chmod +x /reload.sh
+# Fixed dev credentials: the upstream rotation oneshot is replaced by a no-op
+# (see 01-dataplaneapi for why). The image keeps its own entrypoint and
+# gopherd config, so this oneshot entry still runs - it just does nothing.
+COPY 01-dataplaneapi /etc/gopherd/init/01-dataplaneapi
+RUN chmod 755 /etc/gopherd/init/01-dataplaneapi
 
 EXPOSE 5555 8404 8080
-
-CMD ["/start.sh"]

@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+- **Node image built on the official s6 base**: `haproxy/Containerfile` now
+  only bakes configuration into `haproxytech/haproxy-alpine:s6-3.3`, whose
+  bundled dataplaneapi is already v3 and whose gopherd supervisor starts
+  haproxy in master-worker mode with auto-restart. The vendored dataplaneapi
+  binary, `start.sh` and `reload.sh` are gone; reload runs through
+  `gopherd signal haproxy USR2`.
+- **Node credentials from the environment**: the upstream random-password
+  oneshot is replaced by `haproxy/01-dataplaneapi`, which writes
+  `DATAPLANEAPI_PASSWORD` (default `admin`) into `dataplaneapi.yml` on
+  every boot; the compose stack exports the variable and computes the
+  healthcheck basic-auth header from it.
+
 ## [2.5.0] - 2026-09-09
 
 Verification-depth and drill-down release.

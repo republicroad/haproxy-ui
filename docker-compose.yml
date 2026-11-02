@@ -1,11 +1,17 @@
-# Dev/test environment: two HAProxy nodes, each running haproxy + dataplaneapi v2
-# in a single container (localhost/haproxy-dp, built from ./haproxy).
+# Dev/test environment: two HAProxy nodes, each running haproxy + Data Plane API
+# v3 in a single container. The image is built from the official
+# haproxytech/haproxy-alpine:s6-3.3 base, whose gopherd supervisor starts
+# haproxy in master-worker mode and restarts either process on failure.
 #
 # Build the image once:
 #   podman build -t localhost/haproxy-dp -f haproxy/Containerfile haproxy/
 #
 # Start the stack:
 #   podman compose up -d
+#
+# The Data Plane API password comes from DATAPLANEAPI_PASSWORD and defaults to
+# admin (see haproxy/01-dataplaneapi):
+#   $env:DATAPLANEAPI_PASSWORD = "s3cret"; podman compose up -d
 #
 # Then register nodes in the app with apiUrl:
 #   http://localhost:5555   (node 1)
@@ -22,8 +28,12 @@ services:
       - "5555:5555"   # dataplaneapi
       - "8404:8404"   # haproxy stats
       - "8000:8080"   # sample frontend
+    environment:
+      # Read by /etc/gopherd/init/01-dataplaneapi on every start.
+      DATAPLANEAPI_PASSWORD: ${DATAPLANEAPI_PASSWORD:-admin}
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "--header=Authorization: Basic YWRtaW46YWRtaW4=", "http://127.0.0.1:5555/v3/services/haproxy/runtime/info"]
+      # Basic auth is computed at runtime so the check follows the password.
+      test: ["CMD-SHELL", "wget -q -O /dev/null --header=\"Authorization: Basic $$(printf 'admin:%s' \"$$DATAPLANEAPI_PASSWORD\" | base64)\" http://127.0.0.1:5555/v3/services/haproxy/runtime/info"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -37,8 +47,12 @@ services:
       - "5556:5555"   # dataplaneapi
       - "8405:8404"   # haproxy stats
       - "8001:8080"   # sample frontend
+    environment:
+      # Read by /etc/gopherd/init/01-dataplaneapi on every start.
+      DATAPLANEAPI_PASSWORD: ${DATAPLANEAPI_PASSWORD:-admin}
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "--header=Authorization: Basic YWRtaW46YWRtaW4=", "http://127.0.0.1:5555/v3/services/haproxy/runtime/info"]
+      # Basic auth is computed at runtime so the check follows the password.
+      test: ["CMD-SHELL", "wget -q -O /dev/null --header=\"Authorization: Basic $$(printf 'admin:%s' \"$$DATAPLANEAPI_PASSWORD\" | base64)\" http://127.0.0.1:5555/v3/services/haproxy/runtime/info"]
       interval: 10s
       timeout: 5s
       retries: 5

@@ -73,15 +73,10 @@ jobs:
   integration:
     # Real-container verification: builds the bundled HAProxy +
     # dataplaneapi image and runs the API integration suite (itest)
-    # against it through the production server. Matrix covers the
-    # dataplaneapi LTS line and current release to catch model drift.
+    # against it through the production server. The image is built on the
+    # official s6 base, so the dataplaneapi under test is the one it
+    # bundles (v3) - there is no separate binary to download anymore.
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        dpapi_version: ["v3.2.16", "v3.4.3"]
-    env:
-      DPAPI_VERSION: ${{ matrix.dpapi_version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -92,16 +87,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-
-      - name: Download dataplaneapi binary
-        run: |
-          mkdir -p haproxy/v3bin /tmp/dpapi
-          curl -fsSL "https://github.com/haproxytech/dataplaneapi/releases/download/${DPAPI_VERSION}/dataplaneapi_${DPAPI_VERSION#v}_linux_x86_64.tar.gz" -o /tmp/dpapi.tgz
-          tar -xzf /tmp/dpapi.tgz -C /tmp/dpapi
-          BIN="$(find /tmp/dpapi -name dataplaneapi -type f | head -1)"
-          test -n "$BIN"
-          cp "$BIN" haproxy/v3bin/dataplaneapi
-          chmod +x haproxy/v3bin/dataplaneapi
 
       - name: Build and start HAProxy + dataplaneapi container
         run: |

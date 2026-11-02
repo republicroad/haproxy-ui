@@ -190,12 +190,29 @@ The UI is stateful (SQLite). Three layers, pick what fits:
 
 ## Development environment (HAProxy + Data Plane API)
 
-A two-node HAProxy + Data Plane API stack for local development:
+A two-node HAProxy + Data Plane API stack for local development. The image
+bakes configuration into the official
+[`haproxytech/haproxy-alpine:s6-3.3`](https://hub.docker.com/r/haproxytech/haproxy-alpine)
+base, which ships dataplaneapi v3 and supervises haproxy in master-worker
+mode with gopherd (auto-restart, ready-gating):
 
 ```bash
+podman build -t localhost/haproxy-dp -f haproxy/Containerfile haproxy/
 podman compose up -d hap1 hap2
-# dataplaneapi: http://localhost:5555 and :5556 (admin / admin)
+# dataplaneapi: http://localhost:5555 and :5556
 ```
+
+Credentials default to `admin` / `admin`. To use another password, set it
+before starting the stack:
+
+```bash
+DATAPLANEAPI_PASSWORD=s3cret podman compose up -d   # POSIX shell
+$env:DATAPLANEAPI_PASSWORD = "s3cret"               # PowerShell
+```
+
+The value is applied on every container boot (see `haproxy/01-dataplaneapi`)
+and the healthcheck computes its basic-auth header from the same variable.
+Register matching credentials per node in the app.
 
 A mock dataplaneapi (`scripts/mock-dataplaneapi.mjs`) covers most
 endpoints without containers:

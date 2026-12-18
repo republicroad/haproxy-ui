@@ -571,4 +571,11 @@ option set-total-time waf_total
 
 ---
 
-*This document will be updated when implementation begins (planned as P11+).*
+## Related Documents
+
+- [HAProxy as an LLM Gateway: access control design](llm-gateway.md) — token quotas, API key hashing, and model routing; Coraza SPOA covers prompt-level inspection
+- [SPOE-based AI gateway design](ai-gateway-spoa-design.md) — engine 2 of the same frontend: quota and semantic governance
+
+---
+
+*This document will be updated when implementation begins.*
